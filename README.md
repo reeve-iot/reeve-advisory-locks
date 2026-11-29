@@ -2,6 +2,8 @@
 
 Typed PostgreSQL advisory locks for Entity Framework Core and Npgsql.
 
+Part of [Reeve](https://reeve-iot.dev). Available on [NuGet](https://www.nuget.org/packages/Reeve.EntityFrameworkCore.AdvisoryLocks).
+
 - Transaction-scoped locks on the current transaction of an EF context (`DatabaseFacade`) or of an
   `NpgsqlTransaction`: blocking, `try`, and `try` with a timeout, exclusive or shared. The transaction ends the
   lock; there is nothing to release.
