@@ -4,6 +4,31 @@ All notable changes to `Reeve.EntityFrameworkCore.AdvisoryLocks` are documented 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+
+- Every lock method (transaction and session, waits and tries) now refuses a hot standby with
+  `InvalidOperationException` before it sends the lock statement, as a lock taken there excludes nothing on the
+  primary. The check reads the server-reported `in_hot_standby` parameter (PostgreSQL 14 and newer) or asks
+  `pg_is_in_recovery()` once per server session. **Behaviour change:** code that locked on a standby now throws;
+  set the new `AdvisoryLockOptions.RequirePrimary` to `false` to keep the old behaviour.
+- `AdvisorySessionLock.LockAsync` and `TryLockAsync` on a `DatabaseFacade` now throw `InvalidOperationException`
+  while the context has a transaction. EF closes a connection it opened for a transaction when the transaction
+  ends, which dropped the lock without an error. **Behaviour change:** take the session lock before beginning
+  the transaction. `UnlockAsync` and `IsHeldAsync` are unchanged.
+- The documentation states that a session lock is reentrant per server session, not per owner, so a connection
+  that holds one must not be shared. Npgsql 11 has no multiplexing, so one connection is one session; a test
+  now fails if a later Npgsql accepts `Multiplexing` again.
+- The release workflow is split into a read-only `build` job, a `publish` job in the `nuget` environment that
+  alone can request an OIDC token, and a `github-release` job that alone can write to the repository; neither
+  of the last two runs repository code. A tag whose commit is not on `main` is not released. All GitHub
+  Actions are pinned to commit SHAs, and Renovate keeps the pins current.
+
+### Added
+
+- `AdvisoryLockOptions.RequirePrimary` (default `true`).
+
 ## 1.0.1 - 2026-11-26
 
 ### Changed

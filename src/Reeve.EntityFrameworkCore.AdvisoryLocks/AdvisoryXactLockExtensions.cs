@@ -6,7 +6,9 @@ using Npgsql;
 namespace Reeve.EntityFrameworkCore.AdvisoryLocks;
 
 /// <summary>Transaction-scoped advisory locks on the current transaction, released at its commit or rollback; without one they throw.</summary>
-/// <remarks>A wait ends by whatever ends any statement: its command timeout, <c>statement_timeout</c> or a cancellation; the transaction is then aborted.</remarks>
+/// <remarks>A wait ends by whatever ends any statement: its command timeout, <c>statement_timeout</c> or a cancellation; the transaction is then aborted.
+/// The lock excludes only what runs on the same server, so take it in the transaction that makes the protected writes, on the primary;
+/// a lock on a hot standby is refused unless <see cref="AdvisoryLockOptions.RequirePrimary"/> is turned off.</remarks>
 public static class AdvisoryXactLockExtensions
 {
     private const string SavepointName = "advisory_lock_wait";
@@ -107,6 +109,7 @@ public static class AdvisoryXactLockExtensions
     {
         ArgumentNullException.ThrowIfNull(key);
         var connection = ConnectionOf(transaction);
+        await AdvisoryLockPrimaryCheck.RequirePrimaryAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         using var command = AdvisoryLockSql.Command(connection, transaction, AdvisoryLockSql.Operation.XactLock, mode, key, commandTimeout);
         await AdvisoryLockActivity.LockAsync(command, key, mode, session: false, cancellationToken).ConfigureAwait(false);
     }
@@ -123,6 +126,7 @@ public static class AdvisoryXactLockExtensions
     {
         ArgumentNullException.ThrowIfNull(key);
         var connection = ConnectionOf(transaction);
+        await AdvisoryLockPrimaryCheck.RequirePrimaryAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         using var command = AdvisoryLockSql.Command(connection, transaction, AdvisoryLockSql.Operation.TryXactLock, mode, key, commandTimeout);
         return await AdvisoryLockActivity.TryAsync(command, key, mode, session: false, timeout, cancellationToken).ConfigureAwait(false);
     }
@@ -154,6 +158,9 @@ public static class AdvisoryXactLockExtensions
         }
 
         var connection = ConnectionOf(transaction);
+
+        // Not cancellable: it runs before the savepoint, and a cancelled statement there would abort the transaction this form keeps usable.
+        await AdvisoryLockPrimaryCheck.RequirePrimaryAsync(connection, transaction, CancellationToken.None).ConfigureAwait(false);
         var activity = AdvisoryLockActivity.Start(key, mode, session: false, isTry: true, timeout);
         bool acquired;
         try

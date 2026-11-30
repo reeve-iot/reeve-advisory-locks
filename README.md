@@ -112,9 +112,20 @@ lock on the same key included.
 
 Use session locks only where a lock has to outlive a transaction, and take them on an unpooled connection
 (`Pooling=false`) that goes straight to PostgreSQL. Closing a pooled connection does not end its session, so the
-lock stays held, and a multiplexer or a transaction-pooling proxy can send the next statement to another
-session. After a lock call that was cancelled or failed, close the connection. The `DatabaseFacade` overloads
-need the context's connection to be open already (`Database.OpenConnectionAsync`).
+lock stays held, and a transaction-pooling proxy can send the next statement to another session. After a lock
+call that was cancelled or failed, close the connection. The `DatabaseFacade` overloads need the context's
+connection to be open already (`Database.OpenConnectionAsync`), and refuse to take a lock while the context has
+a transaction: take the lock first.
+
+A session lock is reentrant per server session, not per owner: anything that runs on the same connection holds
+it already. Give each owner its own connection.
+
+## Primary only
+
+Every lock method refuses a hot standby with `InvalidOperationException`: a lock taken there excludes nothing on
+the primary. Take the lock on the primary, in the same transaction (or on the same session) as the writes it
+protects. `AdvisoryLockOptions.RequirePrimary = false` turns the check off, for locks that only coordinate
+readers of one standby.
 
 ## Tracing
 
