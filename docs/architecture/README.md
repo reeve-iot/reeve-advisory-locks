@@ -27,8 +27,12 @@ depends on Npgsql and `Microsoft.EntityFrameworkCore.Relational` 11 and on nothi
 ## Runtime model
 
 Every call except the timed try builds one `NpgsqlCommand` through `AdvisoryLockSql`, starts a trace activity
-for an acquisition if anyone listens, and executes the statement on the transaction's or the connection's own connection. Nothing
-is cached and nothing runs in the background. The library holds only the process-wide namespace registry.
+for an acquisition if anyone listens, and executes the statement on the transaction's or the connection's own connection.
+Before an acquisition, `AdvisoryLockPrimaryCheck` refuses a hot standby: it reads the server-reported
+`in_hot_standby` parameter, or on servers older than PostgreSQL 14 asks `pg_is_in_recovery()` and remembers a
+primary answer per connection and backend process id (a primary cannot become a standby without ending its
+sessions). Nothing else is cached and nothing runs in the background. The library holds only the process-wide
+namespace registry, the primary-check cache (weakly keyed by connection) and `AdvisoryLockOptions`.
 
 A transaction lock ends with its transaction, so there is nothing to release. A session lock ends at
 `UnlockAsync` or when the server drops the session; taken twice, it needs two unlocks.
@@ -64,6 +68,12 @@ A zero timeout skips all of this and runs the non-waiting `try` statement.
 - A namespace id is never reused or renumbered by its owner. The library reserves only id 0.
 - Two-`int4` keys are a lock space of their own: `pg_advisory_xact_lock(first, second)` never conflicts with a
   bigint key.
+- A session lock is reentrant per server session, the only owner PostgreSQL knows. The library relies on one
+  `NpgsqlConnection` being one session, which holds as Npgsql 11 has no multiplexing; a unit test fails if a
+  later Npgsql accepts `Multiplexing` again.
+- The `DatabaseFacade` session forms refuse to lock while the context has a transaction, as EF closes a
+  connection it opened for a transaction at its end. EF does not say who opened the connection, so the
+  check is on the transaction.
 - `pg_locks` cannot tell a session lock from a transaction lock, so "does this session hold the key in this
   mode" is answered from `pg_locks` for the mode asked.
 - Each acquisition attempt is one trace activity that starts before the lock statement is sent; a timed try

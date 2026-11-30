@@ -5,7 +5,10 @@ using Npgsql;
 namespace Reeve.EntityFrameworkCore.AdvisoryLocks;
 
 /// <summary>Session-scoped advisory locks, for leader election and start-up steps that outlive a transaction: held by one open connection until unlocked or the session ends.</summary>
-/// <remarks>A pooled connection is only returned to the pool on close, so it keeps the lock; use an unpooled one. After a cancelled or failed lock call the hold is unknown.</remarks>
+/// <remarks>A pooled connection is only returned to the pool on close, so it keeps the lock; use an unpooled one. After a cancelled or failed lock call the hold is unknown.
+/// The lock is reentrant per server session, not per caller: every caller that issues commands on the same session already holds it,
+/// so a connection must not be shared between owners. Npgsql 11, which this package needs, has no multiplexing, so a connection is one session.
+/// Taking a lock on a hot standby is refused unless <see cref="AdvisoryLockOptions.RequirePrimary"/> is turned off.</remarks>
 public static class AdvisorySessionLock
 {
     /// <summary>Takes the lock, waiting while another session holds a conflicting one, until the command timeout (null: ambient, infinite: none) or any other end of a statement.</summary>
@@ -16,7 +19,8 @@ public static class AdvisorySessionLock
         TimeSpan? commandTimeout = null,
         CancellationToken cancellationToken = default)
     {
-        using var command = Prepare(connection, key, AdvisoryLockSql.Operation.SessionLock, mode, AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout));
+        using var command = await PrepareAcquireAsync(
+            connection, key, AdvisoryLockSql.Operation.SessionLock, mode, AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout), cancellationToken).ConfigureAwait(false);
         await AdvisoryLockActivity.LockAsync(command, key, mode, session: true, cancellationToken).ConfigureAwait(false);
     }
 
@@ -28,7 +32,8 @@ public static class AdvisorySessionLock
         TimeSpan? commandTimeout = null,
         CancellationToken cancellationToken = default)
     {
-        using var command = Prepare(connection, key, AdvisoryLockSql.Operation.TrySessionLock, mode, AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout));
+        using var command = await PrepareAcquireAsync(
+            connection, key, AdvisoryLockSql.Operation.TrySessionLock, mode, AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout), cancellationToken).ConfigureAwait(false);
         return await AdvisoryLockActivity.TryAsync(command, key, mode, session: true, timeout: null, cancellationToken).ConfigureAwait(false);
     }
 
@@ -59,7 +64,9 @@ public static class AdvisorySessionLock
     }
 
     /// <inheritdoc cref="LockAsync(NpgsqlConnection, AdvisoryLockKey, AdvisoryLockMode, TimeSpan?, CancellationToken)"/>
-    /// <remarks>The context's connection must already be open, as EF otherwise closes it after each operation and the server ends the session.</remarks>
+    /// <remarks>The context's connection must already be open, as EF otherwise closes it after each operation and the server ends the session.
+    /// It is refused while the context has a transaction: EF may have opened the connection for that transaction and then closes it at its end, dropping the lock;
+    /// take the lock before beginning the transaction.</remarks>
     public static async Task LockAsync(
         DatabaseFacade database,
         AdvisoryLockKey key,
@@ -67,12 +74,14 @@ public static class AdvisorySessionLock
         TimeSpan? commandTimeout = null,
         CancellationToken cancellationToken = default)
     {
-        using var command = Prepare(database, key, AdvisoryLockSql.Operation.SessionLock, mode, commandTimeout);
+        using var command = await PrepareAcquireAsync(database, key, AdvisoryLockSql.Operation.SessionLock, mode, commandTimeout, cancellationToken).ConfigureAwait(false);
         await AdvisoryLockActivity.LockAsync(command, key, mode, session: true, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc cref="TryLockAsync(NpgsqlConnection, AdvisoryLockKey, AdvisoryLockMode, TimeSpan?, CancellationToken)"/>
-    /// <remarks>The context's connection must already be open, as EF otherwise closes it after each operation and the server ends the session.</remarks>
+    /// <remarks>The context's connection must already be open, as EF otherwise closes it after each operation and the server ends the session.
+    /// It is refused while the context has a transaction: EF may have opened the connection for that transaction and then closes it at its end, dropping the lock;
+    /// take the lock before beginning the transaction.</remarks>
     public static async Task<bool> TryLockAsync(
         DatabaseFacade database,
         AdvisoryLockKey key,
@@ -80,7 +89,7 @@ public static class AdvisorySessionLock
         TimeSpan? commandTimeout = null,
         CancellationToken cancellationToken = default)
     {
-        using var command = Prepare(database, key, AdvisoryLockSql.Operation.TrySessionLock, mode, commandTimeout);
+        using var command = await PrepareAcquireAsync(database, key, AdvisoryLockSql.Operation.TrySessionLock, mode, commandTimeout, cancellationToken).ConfigureAwait(false);
         return await AdvisoryLockActivity.TryAsync(command, key, mode, session: true, timeout: null, cancellationToken).ConfigureAwait(false);
     }
 
@@ -105,6 +114,44 @@ public static class AdvisorySessionLock
         AdvisoryLockMode mode = AdvisoryLockMode.Exclusive,
         CancellationToken cancellationToken = default) =>
         IsHeldAsync(OpenConnection(database), key, mode, cancellationToken);
+
+    private static async Task<NpgsqlCommand> PrepareAcquireAsync(
+        NpgsqlConnection connection, AdvisoryLockKey key, AdvisoryLockSql.Operation operation, AdvisoryLockMode mode, int? commandTimeout, CancellationToken cancellationToken)
+    {
+        var command = Prepare(connection, key, operation, mode, commandTimeout);
+        return await RequirePrimaryAsync(command, connection, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<NpgsqlCommand> PrepareAcquireAsync(
+        DatabaseFacade database, AdvisoryLockKey key, AdvisoryLockSql.Operation operation, AdvisoryLockMode mode, TimeSpan? commandTimeout, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout);
+        ArgumentNullException.ThrowIfNull(database);
+        if (database.CurrentTransaction is not null)
+        {
+            throw new InvalidOperationException(
+                "A session advisory lock taken through the context while it has a transaction can be dropped when the transaction ends, " +
+                "as EF closes a connection it opened for the transaction; take the lock before beginning the transaction, on a connection opened with OpenConnectionAsync.");
+        }
+
+        var command = Prepare(database, key, operation, mode, commandTimeout);
+        return await RequirePrimaryAsync(command, command.Connection!, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<NpgsqlCommand> RequirePrimaryAsync(NpgsqlCommand command, NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await AdvisoryLockPrimaryCheck.RequirePrimaryAsync(connection, null, cancellationToken).ConfigureAwait(false);
+            return command;
+        }
+        catch
+        {
+            await command.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
 
     private static NpgsqlCommand Prepare(
         NpgsqlConnection connection, AdvisoryLockKey key, AdvisoryLockSql.Operation operation, AdvisoryLockMode mode, int? commandTimeout)

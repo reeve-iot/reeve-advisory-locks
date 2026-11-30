@@ -110,9 +110,39 @@ the transaction they ran in is then aborted.
 ## Connections for session locks
 
 Use a dedicated, unpooled connection (`Pooling=false` in the connection string), direct to PostgreSQL, not
-through a multiplexer or a transaction-pooling proxy. Open the connection before calling the `DatabaseFacade`
+through a transaction-pooling proxy. Open the connection before calling the `DatabaseFacade`
 overloads and keep it open while the lock is held: EF closes a connection it opened itself after each operation.
 Every session-lock call on a closed connection throws `InvalidOperationException`.
+
+`AdvisorySessionLock.LockAsync` and `TryLockAsync` on a `DatabaseFacade` also throw `InvalidOperationException`
+while the context has a transaction (`Database.CurrentTransaction` is set). EF may have opened the connection
+for that transaction, and it closes such a connection when the transaction ends, which ends the session and the
+lock without an error. Take the session lock before beginning the transaction; it then outlives the transaction.
+`UnlockAsync` and `IsHeldAsync` work inside a transaction.
+
+A session lock is reentrant per server session, not per owner. PostgreSQL knows only the session, so two
+owners that share a connection both hold the lock and neither excludes the other. Give each owner its own
+connection, and do not hand a connection that holds a lock to other code. Npgsql 11 has no multiplexing (a
+connection string with `Multiplexing` is refused), so one open `NpgsqlConnection` is one server session.
+
+## Primary and standby servers
+
+A lock excludes only other sessions on the same server. A lock on a hot standby succeeds there but excludes
+nothing on the primary, where the writes happen. So every lock method (transaction and session, waits and tries)
+first checks that the server is a primary, and throws `InvalidOperationException` on a hot standby before any
+lock statement is sent:
+
+- The check reads the `in_hot_standby` parameter the server reports on PostgreSQL 14 and newer, which costs
+  no round trip. On older servers it runs `SELECT pg_is_in_recovery()` once per server session (per connection
+  and backend process id).
+- `UnlockAsync` and `IsHeldAsync` are not checked.
+- `AdvisoryLockOptions.RequirePrimary = false` turns the check off for the whole process. Do that only where the
+  locks coordinate readers of one standby and nothing on the primary.
+
+Take the lock, and make the writes it protects, in the same transaction (or, for a session lock, on the same
+session) on the primary. With a multi-host connection string, use `Target Session Attributes=primary` (or
+`read-write`) on the connection that locks; a lock taken on one connection does not protect writes sent over
+another connection that may reach a different server.
 
 Prefer transaction locks for anything that fits in a transaction.
 

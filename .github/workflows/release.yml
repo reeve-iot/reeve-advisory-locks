@@ -4,35 +4,74 @@ on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: write
-  id-token: write
+# Nothing at workflow level: each job asks for what it needs. The repository's own code (build, tests, MSBuild
+# targets) runs only in `build`, which can read the repository and nothing else. The jobs that hold a publishing
+# credential run no repository code: they only download the packed artifact.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-dotnet@v6
+      - name: Require the tagged commit to be on main
+        # fetch-depth: 0 above fetched every branch, so origin/main is the main branch as it is now.
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "$GITHUB_REF_NAME ($GITHUB_SHA) is not on main; only commits on main are released." >&2
+            exit 1
+          fi
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
       - run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - name: Extract release notes from CHANGELOG.md
         run: |
+          mkdir -p artifacts
           awk -v v="$VERSION" '
             $0 ~ "^## " { if (found) exit; if (index($0, "## " v " ") == 1) { found = 1; next } }
             found { print }
-          ' CHANGELOG.md > release-notes.md
-          if ! grep -q '[^[:space:]]' release-notes.md; then
+          ' CHANGELOG.md > artifacts/release-notes.md
+          if ! grep -q '[^[:space:]]' artifacts/release-notes.md; then
             echo "CHANGELOG.md has no section for $VERSION" >&2
             exit 1
           fi
       - run: dotnet build Reeve.AdvisoryLocks.slnx -c Release /p:Version=$VERSION
       - run: dotnet test tests/Reeve.EntityFrameworkCore.AdvisoryLocks.Tests -c Release --no-build
       - run: dotnet pack src/Reeve.EntityFrameworkCore.AdvisoryLocks -c Release -o artifacts/nupkg --no-build /p:Version=$VERSION
-      - uses: NuGet/login@v1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            artifacts/nupkg/*.nupkg
+            artifacts/release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The `nuget` environment holds the approval gate (required reviewers, deployments from `v*` tags only).
+    environment: nuget
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: artifacts
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         with:
           user: ${{ vars.NUGET_USER }}
@@ -41,7 +80,21 @@ jobs:
           --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: artifacts
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$VERSION" --notes-file release-notes.md artifacts/nupkg/*.nupkg
+        run: >
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag
+          --title "${GITHUB_REF_NAME#v}" --notes-file artifacts/release-notes.md artifacts/nupkg/*.nupkg

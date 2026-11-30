@@ -49,9 +49,32 @@ connection.
 
 ### A session lock is silently lost
 
-Cause: a multiplexed connection or a transaction-pooling proxy sent a later statement to another session.
+Cause: a transaction-pooling proxy sent a later statement to another session.
 
 Fix: use a dedicated, direct, unpooled connection for session locks, or use the transaction forms.
+
+### Two parts of the application both hold the same session lock
+
+Cause: they share one connection. A session lock is reentrant per server session, so every caller on that
+session holds it.
+
+Fix: give each owner of a session lock its own connection.
+
+### A session-lock call on a `DatabaseFacade` throws that the context has a transaction
+
+Cause: EF closes a connection it opened for a transaction when the transaction ends, which would drop the lock
+without an error.
+
+Fix: take the session lock before beginning the transaction, on a connection opened with
+`Database.OpenConnectionAsync`, or use `AdvisoryXactLockAsync` for a lock that should end with the transaction.
+
+### A lock call throws that the connection is to a hot standby
+
+Cause: the connection reached a read-only standby, where a lock excludes nothing on the primary.
+
+Fix: lock on a connection to the primary (`Target Session Attributes=primary` with a multi-host connection
+string), in the same transaction as the writes it protects. Set `AdvisoryLockOptions.RequirePrimary = false` only
+if the lock is meant to coordinate readers of that standby alone.
 
 ### `UnlockAsync` returns `false`
 

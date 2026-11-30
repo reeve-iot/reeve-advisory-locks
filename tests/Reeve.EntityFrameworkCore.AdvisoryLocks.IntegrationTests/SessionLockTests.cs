@@ -240,6 +240,49 @@ public sealed class SessionLockTests(PostgresFixture postgres)
         await Assert.ThrowsAsync<InvalidOperationException>(() => AdvisorySessionLock.TryLockAsync(context.Database, Keys.Fresh()));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_entity_framework_forms_refuse_to_lock_while_the_context_has_a_transaction(bool openedByCaller)
+    {
+        var key = Keys.Fresh();
+        await using var context = new ProbeContext(new DbContextOptionsBuilder<ProbeContext>().UseNpgsql(postgres.ConnectionString).Options);
+        if (openedByCaller)
+        {
+            await context.Database.OpenConnectionAsync();
+        }
+
+        await using (await context.Database.BeginTransactionAsync())
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => AdvisorySessionLock.LockAsync(context.Database, key));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => AdvisorySessionLock.TryLockAsync(context.Database, key));
+            Assert.False(await AdvisorySessionLock.IsHeldAsync(context.Database, key));
+        }
+
+        await using var contender = await postgres.OpenAsync();
+        Assert.True(await AdvisorySessionLock.TryLockAsync(contender, key));
+    }
+
+    [Fact]
+    public async Task A_lock_taken_through_the_context_before_its_transaction_outlives_the_transaction()
+    {
+        var key = Keys.Fresh();
+        await using var context = new ProbeContext(new DbContextOptionsBuilder<ProbeContext>().UseNpgsql(postgres.ConnectionString).Options);
+        await using var contender = await postgres.OpenAsync();
+        await context.Database.OpenConnectionAsync();
+        Assert.True(await AdvisorySessionLock.TryLockAsync(context.Database, key));
+
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            Assert.True(await AdvisorySessionLock.IsHeldAsync(context.Database, key));
+            await transaction.CommitAsync();
+        }
+
+        Assert.True(await AdvisorySessionLock.IsHeldAsync(context.Database, key));
+        Assert.False(await AdvisorySessionLock.TryLockAsync(contender, key));
+        Assert.True(await AdvisorySessionLock.UnlockAsync(context.Database, key));
+    }
+
     private static async Task WaitUntilAsync(Func<Task<bool>> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(15);

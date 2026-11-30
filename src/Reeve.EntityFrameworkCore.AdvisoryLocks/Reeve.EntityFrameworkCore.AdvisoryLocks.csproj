@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Reeve.EntityFrameworkCore.AdvisoryLocks.Tests" />
+    <InternalsVisibleTo Include="Reeve.EntityFrameworkCore.AdvisoryLocks.IntegrationTests" />
   </ItemGroup>
 
 </Project>
