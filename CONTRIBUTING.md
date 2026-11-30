@@ -27,16 +27,26 @@ together with the target framework.
    `Directory.Build.props` to the same version.
 2. Merge to `main`, then push the tag `vX.Y.Z` on `main`.
 
-The Release workflow (`.github/workflows/release.yml`) builds, runs the unit tests and packs with the
-version taken from the tag (the integration tests run in CI). It publishes the package to nuget.org using
-trusted publishing, then creates the GitHub Release for the tag, with the version's `CHANGELOG.md` section as
-its notes and the package attached. The workflow stops before building when `CHANGELOG.md` has no section for
-the version.
+The Release workflow (`.github/workflows/release.yml`) has three jobs:
+
+1. `build` (read-only access to the repository) stops unless the tagged commit is on `main` and `CHANGELOG.md`
+   has a section for the version, then builds, runs the unit tests (the integration tests run in CI) and packs
+   with the version taken from the tag. It uploads the package and the release notes as an artifact.
+2. `publish` runs in the `nuget` environment, so it waits for an approval there. It downloads the artifact and
+   pushes it to nuget.org with trusted publishing. It is the only job that can request an OIDC token, and it
+   does not check out or run any repository code.
+3. `github-release` creates the GitHub Release for the tag, with the version's `CHANGELOG.md` section as its
+   notes and the package attached. It is the only job that can write to the repository, and it runs no
+   repository code either.
+
+Every action is pinned to a full commit SHA with the version in a comment; Renovate
+(`helpers:pinGitHubActionDigests`) keeps the pins and comments current.
 
 A stable version is published once. To correct a bad release, publish the next version.
 
-Publishing needs the `NUGET_USER` Actions variable (the nuget.org account name) and a nuget.org trusted
-publishing policy for this repository and `release.yml`.
+Publishing needs the `NUGET_USER` Actions variable (the nuget.org account name), a nuget.org trusted
+publishing policy for this repository and `release.yml`, and a `nuget` environment (Settings, Environments) with
+required reviewers and a deployment rule that allows only `v*` tags.
 
 `README.md` is packed as the NuGet readme, so it must stay at the repository root and its links to other
 repository files must be absolute.
