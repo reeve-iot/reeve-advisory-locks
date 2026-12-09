@@ -73,4 +73,38 @@ public sealed class AdvisoryLockNamespaceTests
 
         Assert.Equal(1, outcomes.Count(won => won));
     }
+
+    [Fact]
+    public void Registered_lists_a_namespace_once_however_often_it_is_registered()
+    {
+        var first = AdvisoryLockNamespace.Register("unit.listed", 61009);
+        AdvisoryLockNamespace.Register("unit.listed", 61009);
+
+        Assert.Single(AdvisoryLockNamespace.Registered, n => ReferenceEquals(n, first));
+    }
+
+    [Fact]
+    public void A_list_read_before_a_registration_does_not_change_after_it()
+    {
+        var before = AdvisoryLockNamespace.Registered;
+        var count = before.Count;
+
+        var later = AdvisoryLockNamespace.Register("unit.after-read", 61010);
+
+        Assert.Equal(count, before.Count);
+        Assert.DoesNotContain(later, before);
+        Assert.Contains(later, AdvisoryLockNamespace.Registered);
+    }
+
+    [Fact]
+    public void Concurrent_registrations_of_distinct_ids_are_all_listed()
+    {
+        var created = Enumerable.Range(0, 32)
+            .AsParallel()
+            .Select(i => AdvisoryLockNamespace.Register($"unit.parallel-{i}", (ushort)(61100 + i)))
+            .ToArray();
+
+        var listed = AdvisoryLockNamespace.Registered;
+        Assert.All(created, n => Assert.Contains(n, listed));
+    }
 }

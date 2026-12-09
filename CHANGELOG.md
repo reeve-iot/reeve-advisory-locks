@@ -4,6 +4,13 @@ All notable changes to `Reeve.EntityFrameworkCore.AdvisoryLocks` are documented 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.1.1 - 2026-12-09
+
+### Changed
+
+- `AdvisoryLockNamespace.Registered` returns the read-only list kept since the last registration instead of copying
+  the registry on every read. As before, a list read earlier does not change when a namespace registers later.
+
 ## 1.1.0 - 2026-11-30
 
 ### Changed

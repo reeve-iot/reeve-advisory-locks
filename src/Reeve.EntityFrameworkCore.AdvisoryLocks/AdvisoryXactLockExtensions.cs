@@ -27,6 +27,15 @@ public static class AdvisoryXactLockExtensions
         return LockAsync(transaction, key, mode, AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout) ?? ambient, cancellationToken);
     }
 
+    /// <inheritdoc cref="AdvisoryXactLockAsync(DatabaseFacade, AdvisoryLockKey, AdvisoryLockMode, TimeSpan?, CancellationToken)"/>
+    public static Task AdvisoryXactLockAsync(
+        this NpgsqlTransaction transaction,
+        AdvisoryLockKey key,
+        AdvisoryLockMode mode = AdvisoryLockMode.Exclusive,
+        TimeSpan? commandTimeout = null,
+        CancellationToken cancellationToken = default) =>
+        LockAsync(transaction, key, mode, AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout), cancellationToken);
+
     /// <summary>Takes the lock when it is free right now and answers <see langword="false"/> when it is not; never waits.</summary>
     public static Task<bool> TryAdvisoryXactLockAsync(
         this DatabaseFacade database,
@@ -55,15 +64,6 @@ public static class AdvisoryXactLockExtensions
         var (transaction, ambient) = Current(database);
         return TryAsync(transaction, key, timeout, mode, commandTimeout, ambient, cancellationToken);
     }
-
-    /// <inheritdoc cref="AdvisoryXactLockAsync(DatabaseFacade, AdvisoryLockKey, AdvisoryLockMode, TimeSpan?, CancellationToken)"/>
-    public static Task AdvisoryXactLockAsync(
-        this NpgsqlTransaction transaction,
-        AdvisoryLockKey key,
-        AdvisoryLockMode mode = AdvisoryLockMode.Exclusive,
-        TimeSpan? commandTimeout = null,
-        CancellationToken cancellationToken = default) =>
-        LockAsync(transaction, key, mode, AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout), cancellationToken);
 
     /// <inheritdoc cref="TryAdvisoryXactLockAsync(DatabaseFacade, AdvisoryLockKey, AdvisoryLockMode, CancellationToken)"/>
     public static Task<bool> TryAdvisoryXactLockAsync(

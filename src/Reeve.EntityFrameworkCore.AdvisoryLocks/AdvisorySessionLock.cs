@@ -24,45 +24,6 @@ public static class AdvisorySessionLock
         await AdvisoryLockActivity.LockAsync(command, key, mode, session: true, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Takes the lock when it is free right now and answers <see langword="false"/> when it is not; never waits.</summary>
-    public static async Task<bool> TryLockAsync(
-        NpgsqlConnection connection,
-        AdvisoryLockKey key,
-        AdvisoryLockMode mode = AdvisoryLockMode.Exclusive,
-        TimeSpan? commandTimeout = null,
-        CancellationToken cancellationToken = default)
-    {
-        using var command = await PrepareAcquireAsync(
-            connection, key, AdvisoryLockSql.Operation.TrySessionLock, mode, AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout), cancellationToken).ConfigureAwait(false);
-        return await AdvisoryLockActivity.TryAsync(command, key, mode, session: true, timeout: null, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Releases one hold of the lock; answers <see langword="false"/> when this session did not hold it.</summary>
-    public static async Task<bool> UnlockAsync(
-        NpgsqlConnection connection,
-        AdvisoryLockKey key,
-        AdvisoryLockMode mode = AdvisoryLockMode.Exclusive,
-        TimeSpan? commandTimeout = null,
-        CancellationToken cancellationToken = default)
-    {
-        using var command = Prepare(connection, key, AdvisoryLockSql.Operation.SessionUnlock, mode, AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout));
-        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
-    }
-
-    /// <summary>Whether this connection's session holds the lock in this mode; a transaction lock on the same key answers true too.</summary>
-    public static async Task<bool> IsHeldAsync(
-        NpgsqlConnection connection,
-        AdvisoryLockKey key,
-        AdvisoryLockMode mode = AdvisoryLockMode.Exclusive,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(connection);
-        ArgumentNullException.ThrowIfNull(key);
-        AdvisoryLockSql.RequireOpen(connection);
-        using var command = AdvisoryLockSql.HeldCommand(connection, mode, key);
-        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
-    }
-
     /// <inheritdoc cref="LockAsync(NpgsqlConnection, AdvisoryLockKey, AdvisoryLockMode, TimeSpan?, CancellationToken)"/>
     /// <remarks>The context's connection must already be open, as EF otherwise closes it after each operation and the server ends the session.
     /// It is refused while the context has a transaction: EF may have opened the connection for that transaction and then closes it at its end, dropping the lock;
@@ -76,6 +37,19 @@ public static class AdvisorySessionLock
     {
         using var command = await PrepareAcquireAsync(database, key, AdvisoryLockSql.Operation.SessionLock, mode, commandTimeout, cancellationToken).ConfigureAwait(false);
         await AdvisoryLockActivity.LockAsync(command, key, mode, session: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Takes the lock when it is free right now and answers <see langword="false"/> when it is not; never waits.</summary>
+    public static async Task<bool> TryLockAsync(
+        NpgsqlConnection connection,
+        AdvisoryLockKey key,
+        AdvisoryLockMode mode = AdvisoryLockMode.Exclusive,
+        TimeSpan? commandTimeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        using var command = await PrepareAcquireAsync(
+            connection, key, AdvisoryLockSql.Operation.TrySessionLock, mode, AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout), cancellationToken).ConfigureAwait(false);
+        return await AdvisoryLockActivity.TryAsync(command, key, mode, session: true, timeout: null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc cref="TryLockAsync(NpgsqlConnection, AdvisoryLockKey, AdvisoryLockMode, TimeSpan?, CancellationToken)"/>
@@ -93,6 +67,18 @@ public static class AdvisorySessionLock
         return await AdvisoryLockActivity.TryAsync(command, key, mode, session: true, timeout: null, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Releases one hold of the lock; answers <see langword="false"/> when this session did not hold it.</summary>
+    public static async Task<bool> UnlockAsync(
+        NpgsqlConnection connection,
+        AdvisoryLockKey key,
+        AdvisoryLockMode mode = AdvisoryLockMode.Exclusive,
+        TimeSpan? commandTimeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        using var command = Prepare(connection, key, AdvisoryLockSql.Operation.SessionUnlock, mode, AdvisoryLockSql.CommandTimeoutSeconds(commandTimeout));
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
     /// <inheritdoc cref="UnlockAsync(NpgsqlConnection, AdvisoryLockKey, AdvisoryLockMode, TimeSpan?, CancellationToken)"/>
     /// <remarks>The context's connection must already be open, as EF otherwise closes it after each operation and the server ends the session.</remarks>
     public static async Task<bool> UnlockAsync(
@@ -103,6 +89,20 @@ public static class AdvisorySessionLock
         CancellationToken cancellationToken = default)
     {
         using var command = Prepare(database, key, AdvisoryLockSql.Operation.SessionUnlock, mode, commandTimeout);
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
+    /// <summary>Whether this connection's session holds the lock in this mode; a transaction lock on the same key answers true too.</summary>
+    public static async Task<bool> IsHeldAsync(
+        NpgsqlConnection connection,
+        AdvisoryLockKey key,
+        AdvisoryLockMode mode = AdvisoryLockMode.Exclusive,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(key);
+        AdvisoryLockSql.RequireOpen(connection);
+        using var command = AdvisoryLockSql.HeldCommand(connection, mode, key);
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
     }
 
