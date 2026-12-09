@@ -21,6 +21,29 @@ CHANGELOG in the same pull request as the change.
 Renovate keeps NuGet packages and GitHub Actions versions up to date. .NET major versions are bumped by hand
 together with the target framework.
 
+## Static analysis
+
+The `build-and-test` job also uploads a SonarQube Cloud analysis when the `SONAR_TOKEN` secret is present. The
+project uses the built-in **Sonar way comprehensive** quality profile, and everything else about the analysis lives
+in `.github/sonarqube/SonarQube.Analysis.xml`, which the scanner reads through `/s:`: coverage settings and the rules
+the repository turns off. SonarQube Cloud raises only rules scoped to test code in the test projects.
+
+| Rule | Why it is off |
+|---|---|
+| S108 empty block | An empty `catch` of a named exception is the deliberate form here, and the rule asks for a comment, which the code does not carry. Swallowing a generic exception is still caught by S2486. |
+| S3267 loop to LINQ | A plain loop is kept where it allocates less; the choice is not a defect. |
+| S3358 nested ternary | Style only. |
+| S2325 could be static | Duplicates CA1822, which the build already reports. |
+| S3265 bitwise on a non-flags enum | Npgsql composes `NpgsqlDbType.Array` with an element type by bitwise or; that is its API. |
+| S1994 loop counter not in the condition | Flags the `for (var attempt = 1; ; attempt++)` retry form. |
+| S3871 exception type not public | Internal exceptions that never leave the assembly are deliberate. |
+| S1075 hard-coded path | Flags documented default paths and URIs. |
+| S2094 empty class | Flags marker types. |
+| S2699 test without an assertion | Tests prove behaviour through awaited signals and shared helpers that the rule does not recognise. |
+
+A rule is turned off here, with its reason in this table, never in the SonarQube Cloud quality profile. A single
+finding that is wrong is marked as a false positive or won't fix in SonarQube Cloud.
+
 ## Releasing
 
 1. Move the changes under a new version heading in `CHANGELOG.md` and set `<Version>` in
