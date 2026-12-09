@@ -76,6 +76,9 @@ A zero timeout skips all of this and runs the non-waiting `try` statement.
   check is on the transaction.
 - `pg_locks` cannot tell a session lock from a transaction lock, so "does this session hold the key in this
   mode" is answered from `pg_locks` for the mode asked.
+- The assembly is `IsAotCompatible` and the trim and AOT analyzer warnings are errors in its project. It uses
+  no reflection, no serializer and no EF query: it issues raw SQL through `NpgsqlCommand` on the connection
+  that `DatabaseFacade` or `NpgsqlTransaction` already holds, so it needs no compiled model of its own.
 - Each acquisition attempt is one trace activity that starts before the lock statement is sent; a timed try
   is one acquisition as a whole. A release is not an acquisition. Cancellation is not recorded as a failure;
   timeouts and other errors are.

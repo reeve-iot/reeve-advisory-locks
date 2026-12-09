@@ -203,6 +203,20 @@ using var listener = new ActivityListener
 ActivitySource.AddActivityListener(listener);
 ```
 
+## Trimming and NativeAOT
+
+The package is marked `IsAotCompatible`: it uses no reflection, and a trimmed or NativeAOT application gets no
+trim or AOT warning from it. The `NpgsqlConnection` and `NpgsqlTransaction` forms publish without a warning from
+anything.
+
+The `DatabaseFacade` forms need an EF Core `DbContext`, and EF Core is not fully AOT-compatible. EF Core marks every
+`DbContext` constructor with a trim and an AOT warning, so an application that builds a context gets those from EF
+Core and from the EF Core and Npgsql EF Core assemblies (`IL2104`, `IL3053`), not from this package. Under NativeAOT
+EF Core cannot build a model at run time, so the context needs a compiled model
+(`dotnet ef dbcontext optimize --nativeaot`). The locks run on such a context: the library issues raw SQL through the
+context's connection and runs no EF query, so it needs no precompiled queries. A migration job that runs EF Core
+migrations belongs in a process built without `PublishAot`.
+
 ## Upgrading
 
 The package follows semantic versioning, and the [CHANGELOG](../../CHANGELOG.md) lists each release. Key

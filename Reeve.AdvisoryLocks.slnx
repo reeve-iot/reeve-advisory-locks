@@ -5,5 +5,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Reeve.EntityFrameworkCore.AdvisoryLocks.Tests/Reeve.EntityFrameworkCore.AdvisoryLocks.Tests.csproj" />
     <Project Path="tests/Reeve.EntityFrameworkCore.AdvisoryLocks.IntegrationTests/Reeve.EntityFrameworkCore.AdvisoryLocks.IntegrationTests.csproj" />
+    <Project Path="tests/Reeve.EntityFrameworkCore.AdvisoryLocks.AotConsumer.Npgsql/Reeve.EntityFrameworkCore.AdvisoryLocks.AotConsumer.Npgsql.csproj" />
+    <Project Path="tests/Reeve.EntityFrameworkCore.AdvisoryLocks.AotConsumer.EntityFrameworkCore/Reeve.EntityFrameworkCore.AdvisoryLocks.AotConsumer.EntityFrameworkCore.csproj" />
   </Folder>
 </Solution>

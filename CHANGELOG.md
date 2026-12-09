@@ -4,6 +4,20 @@ All notable changes to `Reeve.EntityFrameworkCore.AdvisoryLocks` are documented 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.1.1 - 2026-12-09
+
+### Changed
+
+- The package is marked `IsAotCompatible`, with the trim and AOT analyzer warnings as errors in its project, so a
+  trimmed or NativeAOT application gets no warning from it and a later change that needs reflection fails the build.
+  The code itself did not change. A consumer that builds a `DbContext` still gets EF Core's own warnings and needs
+  a compiled model; see "Trimming and NativeAOT" in the application guide.
+
+### Added
+
+- Two NativeAOT consumer programs under `tests/`, published and run by an opt-in integration test
+  (`REEVE_AOT_CHECK=1`) against PostgreSQL in a container.
+
 ## 1.1.0 - 2026-11-30
 
 ### Changed

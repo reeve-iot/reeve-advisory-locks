@@ -10,6 +10,19 @@ dotnet test tests/Reeve.EntityFrameworkCore.AdvisoryLocks.Tests -c Release      
 dotnet test tests/Reeve.EntityFrameworkCore.AdvisoryLocks.IntegrationTests -c Release   # needs Docker
 ```
 
+The two `AotConsumer` projects under `tests/` are small programs published with `PublishAot` that take and release
+locks on a real server. Publishing a NativeAOT binary takes minutes and needs a native toolchain (clang and the
+zlib headers on Linux), so CI does not run it. Run it before a release and after a change to the source:
+
+```bash
+REEVE_AOT_CHECK=1 dotnet test tests/Reeve.EntityFrameworkCore.AdvisoryLocks.IntegrationTests -c Release --filter "FullyQualifiedName~AotConsumerTests"
+```
+
+The test publishes each consumer, requires the `Npgsql` one to publish with no warning at all and the
+`EntityFrameworkCore` one to carry only EF Core's own `IL2104` and `IL3053` assembly warnings, then runs the binary
+against the test container. The `EntityFrameworkCore` consumer has a compiled model in `CompiledModels`; regenerate it
+with `dotnet ef dbcontext optimize -o CompiledModels -n CompiledModels --nativeaot` after changing its context.
+
 For how the library works internally, see [docs/architecture](docs/architecture/README.md).
 
 ## Pull requests

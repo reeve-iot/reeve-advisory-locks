@@ -31,6 +31,8 @@ The invariants are in [docs/architecture](docs/architecture/README.md#invariants
 - A session lock is for leader election and start-up steps that outlive a transaction. Anything that fits in a
   transaction uses the transaction forms.
 - A namespace id is never reused or renumbered by its owner.
+- The package is `IsAotCompatible` and its trim and AOT warnings are errors. Do not add reflection, a serializer or an
+  EF query; run the AOT consumer check ([CONTRIBUTING](CONTRIBUTING.md#building-and-testing)) after a change to the source.
 - The public API is compatibility surface. A breaking change needs a major version and a `CHANGELOG.md` entry
   ([releasing](CONTRIBUTING.md#releasing)).
 
