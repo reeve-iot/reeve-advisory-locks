@@ -40,9 +40,11 @@ the repository turns off. SonarQube Cloud raises only rules scoped to test code 
 | S1075 hard-coded path | Flags documented default paths and URIs. |
 | S2094 empty class | Flags marker types. |
 | S2699 test without an assertion | Tests prove behaviour through awaited signals and shared helpers that the rule does not recognise. |
+| S3236 caller information passed explicitly | A guard on a member of an argument passes the argument's name, so `ParamName` names a parameter, as S3928 asks. |
+| S6667 exception not passed to the log call | An expected condition, such as a timeout the code waits for or a lost race, is logged as a sentence; its stack trace says nothing. |
 
 A rule is turned off here, with its reason in this table, never in the SonarQube Cloud quality profile. A single
-finding that is wrong is marked as a false positive or won't fix in SonarQube Cloud.
+finding that is wrong, or one the code keeps on purpose, is marked as a false positive or won't fix in SonarQube Cloud.
 
 ## Releasing
 
