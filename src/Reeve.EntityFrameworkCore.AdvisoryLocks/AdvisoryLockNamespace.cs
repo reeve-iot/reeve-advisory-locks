@@ -1,12 +1,13 @@
-using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
 
 namespace Reeve.EntityFrameworkCore.AdvisoryLocks;
 
 /// <summary>A claim on part of the database's advisory-lock space, registered per process; a clashing claim throws instead of sharing locks.</summary>
 public sealed class AdvisoryLockNamespace
 {
-    private static readonly ConcurrentDictionary<ushort, AdvisoryLockNamespace> ById = new();
-    private static readonly object RegistrationGate = new();
+    private static readonly Dictionary<ushort, AdvisoryLockNamespace> ById = [];
+    private static readonly Lock RegistrationGate = new();
+    private static ReadOnlyCollection<AdvisoryLockNamespace> registered = ReadOnlyCollection<AdvisoryLockNamespace>.Empty;
 
     private AdvisoryLockNamespace(string name, ushort id)
     {
@@ -21,7 +22,7 @@ public sealed class AdvisoryLockNamespace
     public ushort Id { get; }
 
     /// <summary>Every namespace registered in this process.</summary>
-    public static IReadOnlyCollection<AdvisoryLockNamespace> Registered => ById.Values.ToArray();
+    public static IReadOnlyCollection<AdvisoryLockNamespace> Registered => Volatile.Read(ref registered);
 
     /// <summary>Claims <paramref name="id"/> under <paramref name="name"/>; the same pair again returns the first registration, a clash throws.</summary>
     /// <exception cref="InvalidOperationException">The id or the name belongs to another registration.</exception>
@@ -52,6 +53,7 @@ public sealed class AdvisoryLockNamespace
 
             var created = new AdvisoryLockNamespace(name, id);
             ById[id] = created;
+            Volatile.Write(ref registered, new ReadOnlyCollection<AdvisoryLockNamespace>([.. registered, created]));
             return created;
         }
     }

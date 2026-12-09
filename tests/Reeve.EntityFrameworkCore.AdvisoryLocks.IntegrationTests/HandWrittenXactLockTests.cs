@@ -30,8 +30,8 @@ public sealed class HandWrittenXactLockTests(PostgresFixture postgres)
         await using var handWritten = await TxSession.BeginAsync(postgres, Transport.Npgsql);
         await package.LockAsync(resolved.Key);
 
-        Assert.Equal(false, await handWritten.ScalarAsync($"SELECT pg_try_advisory_xact_lock({resolved.RawArguments})"));
-        Assert.Equal(false, await handWritten.ScalarAsync($"SELECT pg_try_advisory_xact_lock_shared({resolved.RawArguments})"));
+        Assert.False(Assert.IsType<bool>(await handWritten.ScalarAsync($"SELECT pg_try_advisory_xact_lock({resolved.RawArguments})")));
+        Assert.False(Assert.IsType<bool>(await handWritten.ScalarAsync($"SELECT pg_try_advisory_xact_lock_shared({resolved.RawArguments})")));
     }
 
     [Theory]
