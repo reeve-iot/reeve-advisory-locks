@@ -1,37 +1,13 @@
 using Npgsql;
 using Reeve.EntityFrameworkCore.AdvisoryLocks;
+using Reeve.EntityFrameworkCore.AdvisoryLocks.AotConsumer;
+using static Reeve.EntityFrameworkCore.AdvisoryLocks.AotConsumer.Scenarios;
 
-var connectionString = args.Length == 1 ? args[0] : throw new ArgumentException("Pass the connection string as the only argument.");
-var failures = new List<string>();
-var scenarios = new (string Name, Func<Task> Run)[]
-{
+var connectionString = ConnectionString(args);
+
+return await RunAsync(
     ("session lock on a connection", () => SessionLockAsync(connectionString)),
-    ("transaction locks on a transaction", () => TransactionLocksAsync(connectionString)),
-};
-
-foreach (var (name, run) in scenarios)
-{
-    try
-    {
-        await run();
-        Console.WriteLine($"ok: {name}");
-    }
-    catch (Exception exception)
-    {
-        failures.Add(name);
-        Console.WriteLine($"FAILED: {name}: {exception}");
-    }
-}
-
-return failures.Count == 0 ? 0 : 1;
-
-static void Expect(bool condition, string what)
-{
-    if (!condition)
-    {
-        throw new InvalidOperationException($"Expected {what}.");
-    }
-}
+    ("transaction locks on a transaction", () => TransactionLocksAsync(connectionString)));
 
 static async Task<NpgsqlConnection> OpenAsync(string connectionString)
 {

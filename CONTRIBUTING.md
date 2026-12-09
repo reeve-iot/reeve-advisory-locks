@@ -21,7 +21,7 @@ REEVE_AOT_CHECK=1 dotnet test tests/Reeve.EntityFrameworkCore.AdvisoryLocks.Inte
 The test publishes each consumer, requires the `Npgsql` one to publish with no warning at all and the
 `EntityFrameworkCore` one to carry only EF Core's own `IL2104` and `IL3053` assembly warnings, then runs the binary
 against the test container. The `EntityFrameworkCore` consumer has a compiled model in `CompiledModels`; regenerate it
-with `dotnet ef dbcontext optimize -o CompiledModels -n CompiledModels --nativeaot` after changing its context.
+with `dotnet ef dbcontext optimize -o CompiledModels -n Reeve.EntityFrameworkCore.AdvisoryLocks.AotConsumer.CompiledModels --nativeaot` after changing its context.
 
 For how the library works internally, see [docs/architecture](docs/architecture/README.md).
 

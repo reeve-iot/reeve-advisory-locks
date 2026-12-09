@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 #pragma warning disable 219, 612, 618
 #nullable disable
 
-namespace CompiledModels;
+namespace Reeve.EntityFrameworkCore.AdvisoryLocks.AotConsumer.CompiledModels;
 
 [DbContext(typeof(ConsumerContext))]
 public partial class ConsumerContextModel : RuntimeModel

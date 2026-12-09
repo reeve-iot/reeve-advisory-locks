@@ -10,12 +10,12 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 #pragma warning disable 219, 612, 618
 #nullable disable
 
-namespace CompiledModels;
+namespace Reeve.EntityFrameworkCore.AdvisoryLocks.AotConsumer.CompiledModels;
 
 public partial class ConsumerContextModel
 {
     private ConsumerContextModel()
-        : base(skipDetectChanges: true, modelId: new Guid("5c7eed3e-717b-4b0b-8115-e116d3adaed5"), entityTypeCount: 0)
+        : base(skipDetectChanges: true, modelId: new Guid("aa5d140a-ec2f-40dd-a3fb-20eff14d0370"), entityTypeCount: 0)
     {
     }
 

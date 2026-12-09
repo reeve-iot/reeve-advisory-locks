@@ -13,6 +13,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Reeve.EntityFrameworkCore.AdvisoryLocks.AotConsumer.Shared/Scenarios.cs" Link="Scenarios.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Reeve.EntityFrameworkCore.AdvisoryLocks/Reeve.EntityFrameworkCore.AdvisoryLocks.csproj" />
   </ItemGroup>
 
