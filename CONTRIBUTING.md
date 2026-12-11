@@ -22,8 +22,9 @@ The workflow runs its job only when a path the job depends on changed: a change 
 nothing. The `changes` job in `ci.yml` lists the paths behind it; when the job starts reading files from a new place,
 add that place to its list. A change to `ci.yml` runs the job, and so does a run started by hand. A push to `main` is
 compared with the last green run on `main`, so areas changed by a run that was replaced or failed are tested by the
-next one. A job that is left out reports success. The SonarQube Cloud analysis runs inside `build-and-test` and is left
-out with it, so a change to any workflow file or to `renovate.json`, which the analysis reads, runs that job.
+next one. A job that is left out is skipped, which does not block a merge. The SonarQube Cloud analysis runs inside
+`build-and-test` and is left out with it, so a change to any workflow file or to `renovate.json`, which the analysis
+reads, runs that job. Moving or deleting the root `README.md`, which `dotnet pack` includes, is not caught.
 
 Renovate keeps NuGet packages and GitHub Actions versions up to date. .NET major versions are bumped by hand
 together with the target framework.
