@@ -18,6 +18,13 @@ Open pull requests against `main`. The CI workflow (`.github/workflows/ci.yml`) 
 projects on every pull request and every push to `main`. Update the affected page under `docs/` and the
 CHANGELOG in the same pull request as the change.
 
+The workflow runs its job only when a path the job depends on changed: a change to the documentation alone runs
+nothing. The `changes` job in `ci.yml` lists the paths behind it; when the job starts reading files from a new place,
+add that place to its list. A change to `ci.yml` runs the job, and so does a run started by hand. A push to `main` is
+compared with the last green run on `main`, so areas changed by a run that was replaced or failed are tested by the
+next one. A job that is left out reports success. The SonarQube Cloud analysis runs inside `build-and-test` and is left
+out with it.
+
 Renovate keeps NuGet packages and GitHub Actions versions up to date. .NET major versions are bumped by hand
 together with the target framework.
 
