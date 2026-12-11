@@ -2,7 +2,11 @@
 set -euo pipefail
 
 report=.sonarqube/out/.sonar/report-task.txt
-task=$(sed -n 's/^ceTaskId=//p' "$report")
+task=$(sed -n 's/^ceTaskId=//p' "$report" 2>/dev/null || true)
+if [ -z "$task" ]; then
+  echo "No SonarQube Cloud task id in $report; the analysis did not upload, so the complexity limit cannot be checked." >&2
+  exit 1
+fi
 api=https://sonarcloud.io/api
 
 status=PENDING
