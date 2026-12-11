@@ -47,3 +47,10 @@ jobs:
       - run: dotnet test tests/Reeve.EntityFrameworkCore.AdvisoryLocks.IntegrationTests -c Release --no-build --collect "XPlat Code Coverage;Format=opencover"
       - if: ${{ success() && env.SONAR_TOKEN != '' }}
         run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+      - if: ${{ success() && env.SONAR_TOKEN != '' }}
+        name: Refuse methods above the cognitive complexity limit
+        env:
+          SONAR_PROJECT: reeve-iot_reeve-advisory-locks
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.ref_name }}
+        run: .github/sonarqube/refuse-cognitive-complexity.sh
