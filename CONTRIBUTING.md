@@ -18,6 +18,11 @@ Open pull requests against `main`. The CI workflow (`.github/workflows/ci.yml`) 
 projects on every pull request and every push to `main`. Update the affected page under `docs/` and the
 CHANGELOG in the same pull request as the change.
 
+CodeRabbit reviews a pull request once, when it is opened against `main` or a `release/` branch. Later pushes are not
+reviewed automatically: comment `@coderabbitai review` to review the commits since the last review, or
+`@coderabbitai full review` to review the whole change again. Renovate's pull requests are skipped. Its settings live
+in `.coderabbit.yaml`.
+
 The workflow runs its job only when a path the job depends on changed: a change to the documentation alone runs
 nothing. The `changes` job in `ci.yml` lists the paths behind it; when the job starts reading files from a new place,
 add that place to its list. A change to `ci.yml` runs the job, and so does a run started by hand. A push to `main` is
